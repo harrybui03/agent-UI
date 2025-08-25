@@ -10,9 +10,10 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useToast } from "@/hooks/use-toast"
-import { Calendar, Clock, MessageSquare, Bell, Send, Menu, BarChart3, AlertCircle } from "lucide-react"
+import { Calendar, Clock, MessageSquare, Bell, Send, Menu, BarChart3, AlertCircle, Settings } from "lucide-react"
 import { MessageBubble, type Message } from "@/components/message-components"
 import { ScheduleCalendarView, NotificationCenter, ScheduleStats } from "@/components/schedule-management"
+import { SettingsPanel } from "@/components/settings-panel"
 import { schedulingAPI, handleApiError, type ChatMessage } from "@/lib/api"
 
 export function ChatInterface() {
@@ -141,11 +142,20 @@ export function ChatInterface() {
 
     try {
       if (connectionStatus === "connected") {
-        // Use real API
-        const response = await schedulingAPI.chatWithAgent(currentInput)
+        // Use real API - processPrompt thay vì chatWithAgent
+        const response = await schedulingAPI.processPrompt(currentInput)
 
         if (response.success && response.data) {
-          const agentMessage = convertApiMessageToMessage(response.data)
+          // Xử lý response từ AI agent
+          const agentMessage: Message = {
+            id: (Date.now() + 1).toString(),
+            content: typeof response.data.result === 'string' 
+              ? response.data.result 
+              : JSON.stringify(response.data.result, null, 2),
+            sender: "agent",
+            timestamp: new Date(),
+            type: "normal",
+          }
           setMessages((prev) => [...prev, agentMessage])
         } else {
           throw new Error(response.error || "Failed to get response from agent")
@@ -446,7 +456,7 @@ export function ChatInterface() {
         {/* Tabs Navigation */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
           <div className="border-b border-border px-4">
-            <TabsList className="grid w-full max-w-md grid-cols-4">
+            <TabsList className="grid w-full max-w-lg grid-cols-5">
               <TabsTrigger value="chat" className="flex items-center space-x-1">
                 <MessageSquare className="h-3 w-3" />
                 <span className="hidden sm:inline">Chat</span>
@@ -462,6 +472,10 @@ export function ChatInterface() {
               <TabsTrigger value="stats" className="flex items-center space-x-1">
                 <BarChart3 className="h-3 w-3" />
                 <span className="hidden sm:inline">Stats</span>
+              </TabsTrigger>
+              <TabsTrigger value="settings" className="flex items-center space-x-1">
+                <Settings className="h-3 w-3" />
+                <span className="hidden sm:inline">Settings</span>
               </TabsTrigger>
             </TabsList>
           </div>
@@ -563,6 +577,11 @@ export function ChatInterface() {
                 </div>
               </Card>
             </div>
+          </TabsContent>
+
+          {/* Settings Tab */}
+          <TabsContent value="settings" className="flex-1 m-0">
+            <SettingsPanel />
           </TabsContent>
         </Tabs>
       </div>
