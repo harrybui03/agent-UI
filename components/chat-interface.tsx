@@ -17,27 +17,43 @@ import { SettingsPanel } from "@/components/settings-panel"
 import { schedulingAPI, handleApiError, type ChatMessage } from "@/lib/api"
 
 export function ChatInterface() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
+  const [messages, setMessages] = useState<Message[]>([])
+  const [initialMessage, setInitialMessage] = useState<Message | null>(null)
+  const [inputValue, setInputValue] = useState("")
+  const [isLoading, setIsLoading] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [activeTab, setActiveTab] = useState("chat")
+  const [connectionStatus, setConnectionStatus] = useState<"connected" | "disconnected" | "checking">("checking")
+  const [isClient, setIsClient] = useState(false)
+  const { toast } = useToast()
+
+  // Check if we're on client side to avoid hydration mismatch
+  useEffect(() => {
+    setIsClient(true)
+    // Set initial message only on client side
+    setInitialMessage({
       id: "1",
       content:
         "Hello! I'm your AI scheduling assistant. I can help you create schedules, view your existing appointments, provide scheduling advice, and send you notifications. How can I assist you today?",
       sender: "agent",
       timestamp: new Date(),
       type: "normal",
-    },
-  ])
-  const [inputValue, setInputValue] = useState("")
-  const [isLoading, setIsLoading] = useState(false)
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [activeTab, setActiveTab] = useState("chat")
-  const [connectionStatus, setConnectionStatus] = useState<"connected" | "disconnected" | "checking">("checking")
-  const { toast } = useToast()
-
-  // Check API connection on component mount
-  useEffect(() => {
-    checkConnection()
+    })
   }, [])
+
+  // Add initial message to messages after client hydration
+  useEffect(() => {
+    if (isClient && initialMessage && messages.length === 0) {
+      setMessages([initialMessage])
+    }
+  }, [isClient, initialMessage, messages.length])
+
+  // Check API connection on component mount (only on client)
+  useEffect(() => {
+    if (isClient) {
+      checkConnection()
+    }
+  }, [isClient])
 
   const checkConnection = async () => {
     setConnectionStatus("checking")
@@ -146,16 +162,109 @@ export function ChatInterface() {
         const response = await schedulingAPI.processPrompt(currentInput)
 
         if (response.success && response.data) {
-          // Xử lý response từ AI agent
-          const agentMessage: Message = {
-            id: (Date.now() + 1).toString(),
-            content: typeof response.data.result === 'string' 
-              ? response.data.result 
-              : JSON.stringify(response.data.result, null, 2),
-            sender: "agent",
-            timestamp: new Date(),
-            type: "normal",
+          // Debug: Log ra để xem structure của response
+          console.log("API Response:", response)
+          console.log("Response.data:", response.data)
+          
+          // Parse response từ AI agent để hiển thị đẹp hơn
+          const result = response.data.result || response.data // Có thể result là nested hoặc direct
+          console.log("Extracted result:", result)
+          
+          let agentMessage: Message
+          
+          // Kiểm tra nếu result là object chứa schedules
+          if (result && typeof result === 'object' && result.schedules && Array.isArray(result.schedules)) {
+            agentMessage = {
+              id: (Date.now() + 1).toString(),
+              content: result.message || "Đây là lịch trình của bạn:",
+              sender: "agent",
+              timestamp: new Date(),
+              type: "schedule-list",
+              schedules: result.schedules.map((schedule: any) => ({
+                title: schedule.title || schedule.event_name || "Untitled Event",
+                date: schedule.date || schedule.start_time || schedule.time || "TBD",
+                time: schedule.time || schedule.start_time || "TBD", 
+                location: schedule.location || schedule.venue,
+                attendees: schedule.attendees || [],
+                description: schedule.description || schedule.notes,
+                status: schedule.status || "confirmed"
+              }))
+            }
           }
+          // Kiểm tra nếu result là JSON string chứa schedules
+          else if (typeof result === 'string') {
+            try {
+              const parsedResult = JSON.parse(result)
+              
+              // Nếu có schedules array, hiển thị dưới dạng schedule-list
+              if (parsedResult.schedules && Array.isArray(parsedResult.schedules)) {
+                agentMessage = {
+                  id: (Date.now() + 1).toString(),
+                  content: parsedResult.message || "Đây là lịch trình của bạn:",
+                  sender: "agent",
+                  timestamp: new Date(),
+                  type: "schedule-list",
+                  schedules: parsedResult.schedules.map((schedule: any) => ({
+                    title: schedule.title || schedule.event_name || "Untitled Event",
+                    date: schedule.date || schedule.start_time || schedule.time || "TBD",
+                    time: schedule.time || schedule.start_time || "TBD", 
+                    location: schedule.location || schedule.venue,
+                    attendees: schedule.attendees || [],
+                    description: schedule.description || schedule.notes,
+                    status: schedule.status || "confirmed"
+                  }))
+                }
+              }
+              // Nếu có một schedule đơn lẻ
+              else if (parsedResult.title || parsedResult.event_name) {
+                agentMessage = {
+                  id: (Date.now() + 1).toString(),
+                  content: parsedResult.message || "Đã tạo lịch trình thành công:",
+                  sender: "agent",
+                  timestamp: new Date(),
+                  type: "schedule",
+                  scheduleData: {
+                    title: parsedResult.title || parsedResult.event_name || "Untitled Event",
+                    date: parsedResult.date || parsedResult.start_time || "TBD",
+                    time: parsedResult.time || parsedResult.start_time || "TBD",
+                    location: parsedResult.location || parsedResult.venue,
+                    attendees: parsedResult.attendees || [],
+                    description: parsedResult.description || parsedResult.notes,
+                    status: parsedResult.status || "confirmed"
+                  }
+                }
+              }
+              // Nếu không phải schedule data, hiển thị text bình thường
+              else {
+                agentMessage = {
+                  id: (Date.now() + 1).toString(),
+                  content: parsedResult.message || result,
+                  sender: "agent",
+                  timestamp: new Date(),
+                  type: "normal",
+                }
+              }
+            } catch (parseError) {
+              // Nếu parse JSON thất bại, hiển thị text bình thường
+              agentMessage = {
+                id: (Date.now() + 1).toString(),
+                content: result,
+                sender: "agent",
+                timestamp: new Date(),
+                type: "normal",
+              }
+            }
+          } else {
+            // Nếu result không phải string, convert về JSON
+            agentMessage = {
+              id: (Date.now() + 1).toString(),
+              content: JSON.stringify(result, null, 2),
+              sender: "agent",
+              timestamp: new Date(),
+              type: "normal",
+            }
+          }
+          
           setMessages((prev) => [...prev, agentMessage])
         } else {
           throw new Error(response.error || "Failed to get response from agent")
@@ -212,27 +321,34 @@ export function ChatInterface() {
         } else if (input.toLowerCase().includes("show") || input.toLowerCase().includes("view")) {
           agentResponse = {
             id: (Date.now() + 1).toString(),
-            content: "Here are your upcoming schedules:",
+            content: "Đây là lịch trình sắp tới của bạn:",
             sender: "agent",
             timestamp: new Date(),
             type: "schedule-list",
             schedules: [
               {
-                title: "Team Meeting",
-                date: "Today",
-                time: "2:00 PM",
+                title: "Họp nhóm phát triển sản phẩm",
+                date: "Hôm nay",
+                time: "2:00 PM - 3:30 PM",
+                location: "Phòng họp A, Tầng 5",
+                attendees: ["Nguyễn Văn A", "Trần Thị B", "Lê Văn C"],
+                description: "Thảo luận về tiến độ dự án và cập nhật tính năng mới",
                 status: "confirmed",
               },
               {
-                title: "Doctor Appointment",
-                date: "Tomorrow",
-                time: "10:00 AM",
+                title: "Cuộc hẹn với bác sĩ",
+                date: "Ngày mai",
+                time: "10:00 AM - 11:00 AM",
+                location: "Bệnh viện Đa khoa Medlatec",
+                description: "Khám sức khỏe định kỳ",
                 status: "confirmed",
               },
               {
-                title: "Client Call",
-                date: "Friday",
-                time: "3:00 PM",
+                title: "Gọi điện cho khách hàng",
+                date: "Thứ Sáu",
+                time: "3:00 PM - 4:00 PM",
+                attendees: ["Phạm Văn D"],
+                description: "Thảo luận về hợp đồng mới và yêu cầu kỹ thuật",
                 status: "pending",
               },
             ],
@@ -322,10 +438,19 @@ export function ChatInterface() {
 
   return (
     <div className="flex h-screen bg-background">
-      {/* Sidebar */}
-      <div
-        className={`${sidebarOpen ? "w-80" : "w-16"} transition-all duration-300 bg-sidebar border-r border-sidebar-border flex flex-col`}
-      >
+      {!isClient ? (
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
+            <p className="mt-2 text-sm text-muted-foreground">Loading...</p>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Sidebar */}
+          <div
+            className={`${sidebarOpen ? "w-80" : "w-16"} transition-all duration-300 bg-sidebar border-r border-sidebar-border flex flex-col`}
+          >
         <div className="p-4 border-b border-sidebar-border">
           <Button
             variant="ghost"
@@ -585,6 +710,8 @@ export function ChatInterface() {
           </TabsContent>
         </Tabs>
       </div>
+        </>
+      )}
     </div>
   )
 }

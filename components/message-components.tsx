@@ -172,39 +172,68 @@ function ScheduleListMessageContent({ message }: { message: ScheduleListMessage 
     <div className="p-3 space-y-3">
       <div className="text-sm">{message.content}</div>
 
-      <div className="space-y-2">
-        {message.schedules.map((schedule, index) => (
-          <Card key={index} className="p-3 bg-muted/50">
-            <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <div className="font-medium text-sm">{schedule.title}</div>
-                <div className="flex items-center space-x-4 text-xs text-muted-foreground">
-                  <span className="flex items-center space-x-1">
+      {message.schedules.length === 0 ? (
+        <Card className="p-4 bg-muted/30">
+          <div className="text-center text-muted-foreground">
+            <Calendar className="h-8 w-8 mx-auto mb-2 opacity-50" />
+            <p className="text-sm">Không có lịch trình nào</p>
+          </div>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {message.schedules.map((schedule, index) => (
+            <Card key={index} className="p-4 bg-muted/50 hover:bg-muted/70 transition-colors">
+              <div className="space-y-3">
+                <div className="flex items-start justify-between">
+                  <h4 className="font-semibold text-sm">{schedule.title}</h4>
+                  <Badge
+                    variant={
+                      schedule.status === "confirmed"
+                        ? "default"
+                        : schedule.status === "pending"
+                          ? "secondary"
+                          : "destructive"
+                    }
+                    className="text-xs"
+                  >
+                    {schedule.status === "confirmed" ? "Đã xác nhận" : 
+                     schedule.status === "pending" ? "Đang chờ" : "Đã hủy"}
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                  <div className="flex items-center space-x-2 text-muted-foreground">
                     <Calendar className="h-3 w-3" />
                     <span>{schedule.date}</span>
-                  </span>
-                  <span className="flex items-center space-x-1">
+                  </div>
+                  <div className="flex items-center space-x-2 text-muted-foreground">
                     <Clock className="h-3 w-3" />
                     <span>{schedule.time}</span>
-                  </span>
+                  </div>
+                  {schedule.location && (
+                    <div className="flex items-center space-x-2 text-muted-foreground">
+                      <MapPin className="h-3 w-3" />
+                      <span>{schedule.location}</span>
+                    </div>
+                  )}
+                  {schedule.attendees && schedule.attendees.length > 0 && (
+                    <div className="flex items-center space-x-2 text-muted-foreground">
+                      <Users className="h-3 w-3" />
+                      <span>{schedule.attendees.length} người tham gia</span>
+                    </div>
+                  )}
                 </div>
+
+                {schedule.description && (
+                  <div className="text-xs text-muted-foreground bg-background/50 rounded p-2 border-l-2 border-primary/20">
+                    {schedule.description}
+                  </div>
+                )}
               </div>
-              <Badge
-                variant={
-                  schedule.status === "confirmed"
-                    ? "default"
-                    : schedule.status === "pending"
-                      ? "secondary"
-                      : "destructive"
-                }
-                className="text-xs"
-              >
-                {schedule.status}
-              </Badge>
-            </div>
-          </Card>
-        ))}
-      </div>
+            </Card>
+          ))}
+        </div>
+      )}
 
       <MessageTimestamp message={message} />
     </div>
