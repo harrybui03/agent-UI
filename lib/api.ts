@@ -78,24 +78,12 @@ class SchedulingAPI {
     }
   }
 
-  // Chat with the scheduling agent
-  async chatWithAgent(message: string, userEmail?: string): Promise<ApiResponse<ChatMessage>> {
-    return this.request<ChatMessage>("/chat", {
+  // Process prompt with AI agent (match với /schedules/prompt)
+  async processPrompt(content: string): Promise<ApiResponse<{ result: any }>> {
+    return this.request<{ result: any }>("/schedules/prompt", {
       method: "POST",
       body: JSON.stringify({
-        message,
-        user_email: userEmail,
-      }),
-    })
-  }
-
-  // Create a new schedule
-  async createSchedule(prompt: string, userEmail?: string): Promise<ApiResponse<ScheduleData>> {
-    return this.request<ScheduleData>("/schedules/create", {
-      method: "POST",
-      body: JSON.stringify({
-        prompt,
-        user_email: userEmail,
+        content,
       }),
     })
   }
@@ -148,24 +136,43 @@ class SchedulingAPI {
     })
   }
 
-  // Get notifications
-  async getNotifications(userEmail?: string): Promise<ApiResponse<NotificationData[]>> {
-    const params = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : ""
-    return this.request<NotificationData[]>(`/notifications${params}`)
+  // Get notification status
+  async getNotificationStatus(): Promise<ApiResponse<any>> {
+    return this.request<any>("/schedules/notification-status")
   }
 
-  // Mark notification as read
-  async markNotificationRead(notificationId: string): Promise<ApiResponse<{ message: string }>> {
-    return this.request<{ message: string }>(`/notifications/${notificationId}/read`, {
+  // Setup email for notifications
+  async setupEmail(email: string): Promise<ApiResponse<any>> {
+    return this.request<any>("/schedules/setup-email", {
       method: "POST",
+      body: JSON.stringify({ email }),
     })
   }
 
   // Test email configuration
-  async testEmail(email: string): Promise<ApiResponse<{ message: string }>> {
-    return this.request<{ message: string }>("/schedules/test-email", {
+  async testEmail(email: string): Promise<ApiResponse<any>> {
+    return this.request<any>("/schedules/test-email", {
       method: "POST",
       body: JSON.stringify({ email }),
+    })
+  }
+
+  // Manual Google Calendar sync
+  async manualGoogleSync(): Promise<ApiResponse<{ message: string }>> {
+    return this.request<{ message: string }>("/schedules/google/sync", {
+      method: "POST",
+    })
+  }
+
+  // Debug Google sync status
+  async debugGoogleSync(): Promise<ApiResponse<any>> {
+    return this.request<any>("/schedules/google/debug")
+  }
+
+  // Reset Google webhook
+  async resetGoogleWebhook(): Promise<ApiResponse<any>> {
+    return this.request<any>("/schedules/google/reset-webhook", {
+      method: "POST",
     })
   }
 
